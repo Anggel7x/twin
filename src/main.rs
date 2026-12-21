@@ -12,7 +12,7 @@ use twin::{Finding, Match, Twin, Work};
 const GUARD_LIMIT: Duration = Duration::from_millis(1000);
 const ADVISE_LIMIT: Duration = Duration::from_secs(120);
 
-/// Finds functions that already exist in this repo, even when they were written differently.
+/// Stops AI agents from duplicating code: finds functions this repo already has, even when they were written differently.
 #[derive(Parser)]
 #[command(version)]
 struct Cli {

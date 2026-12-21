@@ -1,4 +1,4 @@
-//! Finds functions that already exist in a repo, even when they were written differently.
+//! Stops AI agents from duplicating code: finds functions a repo already has, even when they were written differently.
 
 pub mod extract;
 #[cfg(all(target_os = "linux", target_env = "gnu"))]
