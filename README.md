@@ -1,9 +1,35 @@
+<img src="assets/icon.svg" width="96" height="96" alt="">
+
 # twin
 
-Finds functions that already exist in your repo, even when they were written differently.
+Stops AI agents from duplicating code.
+
+When an agent writes a function your repo already has, twin tells it, even when the two were written differently.
 It runs on your machine: no server, no API, and your code goes nowhere.
 
 Reads TypeScript, JavaScript and Python.
+
+## How it works
+
+<img src="assets/how-it-works.svg" width="100%" alt="twin stops AI from writing the same code twice. Claude writes a function, prefix_to_mask. The twin hook places it on a map of every function in the repo, where it lands next to dotted_netmask, which does the same job with different code. The hook then tells Claude to use the existing one.">
+
+Run `twin index` once and turn on [the hooks](#with-claude-code). From then on this happens by itself, on every edit Claude makes. An exact copy is stopped before it is written.
+
+The picture shows twin's real output on the `requests` library, with the code and the message shortened.
+
+## How long it takes
+
+| What | When it runs | Time |
+|---|---|---:|
+| `twin guard` | Before each edit, which waits for it | 0.05 s |
+| `twin advise` | After each edit, in the background | 0.7 s |
+| `twin find` | When you ask | 0.7 s |
+| `twin check` | When you ask, here with one new function | 0.8 s |
+| `twin scan` | When you ask | 0.05 s |
+| `twin index`, the first time | Once per repo | 28 s |
+| `twin index`, with nothing new | When you ask | 0.05 s |
+
+Median times for twin 0.1.1 on `requests` (624 functions), on a MacBook Air with an Apple M5. On Django (30,345 functions), `twin guard` takes 0.4 s. The first index takes longer the more code there is.
 
 ## Use
 
