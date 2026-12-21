@@ -1,0 +1,93 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 680" role="img" aria-labelledby="title">
+  <title id="title">twin looks for the same code first, then for the same meaning, and lists the closest functions you already have</title>
+  <style>
+    text { font: 16px -apple-system, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif; fill: #E4DBFF }
+    .head { font-size: 20px; font-weight: 700; fill: #FFF }
+    .code { font: 16px Menlo, Consolas, "DejaVu Sans Mono", monospace; fill: #1C0B4A; white-space: pre }
+    .strong { fill: #FFF; font-weight: 600 }
+    .score { font-size: 26px; font-weight: 700; fill: #6A2FE0 }
+    .row { fill: #FFF }
+    .arrow { stroke: #B9A2FF; stroke-width: 3; fill: none; marker-end: url(#tip) }
+    .panel { fill: #311C70 }
+  </style>
+  <defs>
+    <marker id="tip" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0l10 5-10 5z" fill="#B9A2FF"/></marker>
+    <marker id="tip-white" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0l10 5-10 5z" fill="#FFF"/></marker>
+  </defs>
+  <rect width="1080" height="680" rx="28" fill="#1C0B4A"/>
+
+  <!-- What goes in -->
+  <text class="head" x="36" y="58">A new function</text>
+  <rect x="36" y="74" width="300" height="110" rx="4" fill="#FFF"/>
+  <text class="code" x="52" y="106">def day_label(d, zone):</text>
+  <text class="code" x="52" y="134">  d = d.astimezone(zone)</text>
+  <text class="code" x="52" y="162">  return DAYS[d.weekday()]</text>
+  <text x="36" y="212">From your branch, or from an</text>
+  <text x="36" y="234">agent’s edit.</text>
+
+  <text class="head" x="36" y="416">Or a question</text>
+  <rect x="36" y="432" width="300" height="56" rx="28" fill="#FFF"/>
+  <text x="60" y="466" style="font-size: 18px; fill: #1C0B4A">format a weekday</text>
+  <text x="36" y="516"><tspan class="strong">twin find</tspan> looks by meaning</text>
+  <text x="36" y="538">and by shared words.</text>
+
+  <!-- First check -->
+  <path class="arrow" d="M344 129h28"/>
+  <text class="head" x="380" y="58">First: same code?</text>
+  <rect class="panel" x="380" y="74" width="305" height="110" rx="14"/>
+  <path fill="#FFF" d="M398 92h56v8h-56zM462 92h28v8h-28zM498 92h84v8h-84zM590 92h42v8h-42z"/>
+  <path stroke="#FFF" stroke-width="8" stroke-linecap="round" d="M402 116h48M466 116h20M502 116h76M594 116h34"/>
+  <text x="398" y="148">Names, comments and formatting</text>
+  <text x="398" y="169">don’t count.</text>
+
+  <path class="arrow" d="M693 129h29"/>
+  <text x="707" y="116" text-anchor="middle" class="strong">yes</text>
+  <text class="head" x="730" y="58">An exact copy</text>
+  <rect class="panel" x="730" y="74" width="314" height="110" rx="14"/>
+  <text x="750" y="122"><tspan class="strong">twin check</tspan> reports it.</text>
+  <text x="750" y="146"><tspan class="strong">twin guard</tspan> stops the edit.</text>
+
+  <!-- Then the map -->
+  <text class="head" x="496" y="276">Then: same job?</text>
+  <rect x="380" y="294" width="305" height="350" rx="20" fill="#7A3FF2"/>
+  <g stroke="#FFF" stroke-linecap="round">
+    <path stroke-width="5" d="M478 396l-34-32"/>
+    <path stroke-width="3" d="M478 396l-58 14"/>
+    <path stroke-width="2" d="M478 396l-30 64"/>
+  </g>
+  <g fill="#FFF">
+    <circle cx="444" cy="364" r="9"/><circle cx="420" cy="410" r="7"/><circle cx="448" cy="460" r="7"/>
+    <g opacity=".75">
+      <circle cx="622" cy="352" r="7"/><circle cx="640" cy="374" r="7"/><circle cx="596" cy="366" r="7"/>
+      <circle cx="648" cy="466" r="7"/><circle cx="622" cy="480" r="7"/><circle cx="572" cy="452" r="7"/>
+      <circle cx="524" cy="520" r="7"/><circle cx="504" cy="566" r="7"/><circle cx="526" cy="582" r="7"/>
+    </g>
+  </g>
+  <path stroke="#B9A2FF" stroke-width="3" d="M478 192V294"/>
+  <path stroke="#FFF" stroke-width="3" marker-end="url(#tip-white)" d="M478 294V378"/>
+  <text x="464" y="238" text-anchor="end" class="strong">no</text>
+  <rect x="468" y="386" width="20" height="20" rx="2" fill="#1C0B4A" stroke="#FFF" stroke-width="3"/>
+  <text class="strong" x="498" y="412">day_label</text>
+  <text class="strong" x="398" y="336">dates</text>
+  <text class="strong" x="596" y="332">money</text>
+  <text class="strong" x="614" y="512">web</text>
+  <text class="strong" x="546" y="572">users</text>
+  <text class="strong" x="398" y="626">Each dot is a function in your repo.</text>
+  <path class="arrow" d="M344 460h28"/>
+
+  <!-- What comes out -->
+  <path class="arrow" d="M693 374h29"/>
+  <text class="head" x="730" y="276">What you already have</text>
+  <rect x="730" y="294" width="314" height="152" rx="26" fill="#FFF"/>
+  <text class="score" x="750" y="332">0.90</text>
+  <text x="1024" y="330" text-anchor="end" style="fill: #4A3A7A">src/dates.py:1</text>
+  <text class="code" x="750" y="366">def format_weekday(date, tz):</text>
+  <text class="code" x="750" y="394">  local = date.astimezone(tz)</text>
+  <text class="code" x="750" y="422">  return local.strftime("%a")</text>
+  <rect class="panel" x="730" y="458" width="314" height="48" rx="24"/>
+  <text class="row" x="750" y="488"><tspan font-weight="700">0.83</tspan><tspan x="804">start_of_week</tspan></text>
+  <rect class="panel" x="730" y="518" width="314" height="48" rx="24"/>
+  <text class="row" x="750" y="548"><tspan font-weight="700">0.79</tspan><tspan x="804">days_between</tspan></text>
+  <text x="730" y="604">The score ranks matches. It is no</text>
+  <text x="730" y="626">proof, so read the code.</text>
+</svg>

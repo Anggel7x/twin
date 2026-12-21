@@ -7,6 +7,12 @@ It runs on your machine: no server, no API, and your code goes nowhere.
 
 Reads TypeScript, JavaScript and Python.
 
+## How it works
+
+<img src="assets/how-it-works.svg" width="100%" alt="A new function is first compared as code, without its name, comments and formatting. If it is an exact copy, twin check reports it and twin guard stops the edit. If not, twin compares what it does with every function in the repo and lists the closest ones, each with a score. twin find does the same for a question, by meaning and by shared words.">
+
+The functions and scores are twin's own output for a small sample repo.
+
 ## Use
 
 ```sh
