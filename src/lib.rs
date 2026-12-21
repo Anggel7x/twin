@@ -1,6 +1,8 @@
 //! Finds functions that already exist in a repo, even when they were written differently.
 
 pub mod extract;
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+mod glibc;
 pub mod hook;
 pub mod model;
 pub mod repo;

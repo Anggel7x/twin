@@ -16,6 +16,12 @@ twin check                        # what does my branch add that already exists?
 twin scan                         # exact copies in the repo, then the closest pairs (--tests: in tests too)
 ```
 
+On x86-64 Linux with glibc 2.34 or newer (Debian 12, Ubuntu 22.04), there is a build that needs no Rust:
+
+```sh
+curl -sSfL https://github.com/Anggel7x/twin/releases/latest/download/twin-linux-x64.tar.gz | tar xz -C ~/.local/bin
+```
+
 `--json` prints JSON. `--max-seconds 60` stops embedding after a minute; the next run continues.
 
 A score ranks matches. It is no proof: there is always a closest match, so read the code.
@@ -67,6 +73,7 @@ An index holds embeddings by the hash of the code they came from. Which function
 ```sh
 cargo test
 cargo run --release --example eval -- ~/some-indexed-repo
+./release-linux.sh                # the Linux build, in Docker
 ```
 
 The evaluation hides functions written twice among a real repo's own. Run it before changing the model, the prompts or the ranking.
