@@ -240,9 +240,21 @@ fn open_session(path: &Path, gpu: bool) -> Result<Session> {
         gpu_only(builder)?
     } else {
         // Left to itself, ONNX Runtime hands parts to CoreML on a Mac, which cannot run this model.
-        builder.with_auto_device(AutoDevicePolicy::PreferCPU).map_err(ort::Error::<()>::from)?
+        let builder = builder.with_auto_device(AutoDevicePolicy::PreferCPU).map_err(ort::Error::<()>::from)?;
+        match cpu_limit() {
+            Some(cpus) => builder.with_intra_threads(cpus).map_err(ort::Error::<()>::from)?,
+            None => builder,
+        }
     };
     Ok(builder.commit_from_file(path)?)
+}
+
+/// How many CPUs a container may use, when that is fewer than the machine has. ONNX Runtime sees
+/// only the machine: it would start more threads than may run, and Linux would keep pausing them all.
+fn cpu_limit() -> Option<usize> {
+    let allowed = std::thread::available_parallelism().ok()?.get();
+    let machine = std::fs::read_to_string("/proc/cpuinfo").ok()?.lines().filter(|line| line.starts_with("processor")).count();
+    (allowed < machine).then_some(allowed)
 }
 
 #[cfg(target_os = "macos")]
