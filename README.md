@@ -17,6 +17,20 @@ Run `twin index` once and turn on [the hooks](#with-claude-code). From then on t
 
 The picture shows twin's real output on the `requests` library, with the code and the message shortened.
 
+## How long it takes
+
+| What | When it runs | Time |
+|---|---|---:|
+| `twin guard` | Before each edit, which waits for it | 0.05 s |
+| `twin advise` | After each edit, in the background | 0.7 s |
+| `twin find` | When you ask | 0.7 s |
+| `twin check` | When you ask, here with one new function | 0.8 s |
+| `twin scan` | When you ask | 0.05 s |
+| `twin index`, the first time | Once per repo | 28 s |
+| `twin index`, with nothing new | When you ask | 0.05 s |
+
+Median times for twin 0.1.1 on `requests` (624 functions), on a MacBook Air with an Apple M5. On Django (30,345 functions), `twin guard` takes 0.4 s. The first index takes longer the more code there is.
+
 ## Use
 
 ```sh
