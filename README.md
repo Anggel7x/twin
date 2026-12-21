@@ -2,16 +2,20 @@
 
 # twin
 
-Finds functions that already exist in your repo, even when they were written differently.
+Stops AI agents from duplicating code.
+
+When an agent writes a function your repo already has, twin tells it, even when the two were written differently.
 It runs on your machine: no server, no API, and your code goes nowhere.
 
 Reads TypeScript, JavaScript and Python.
 
 ## How it works
 
-<img src="assets/how-it-works.svg" width="100%" alt="A new function is first compared as code, without its name, comments and formatting. If it is an exact copy, twin check reports it and twin guard stops the edit. If not, twin compares what it does with every function in the repo and lists the closest ones, each with a score. twin find does the same for a question, by meaning and by shared words.">
+<img src="assets/how-it-works.svg" width="100%" alt="twin stops AI from writing the same code twice. Claude writes a function, prefix_to_mask. The twin hook places it on a map of every function in the repo, where it lands next to dotted_netmask, which does the same job with different code. The hook then tells Claude to use the existing one.">
 
-The functions and scores are twin's own output for a small sample repo.
+Run `twin index` once and turn on [the hooks](#with-claude-code). From then on this happens by itself, on every edit Claude makes. An exact copy is stopped before it is written.
+
+The picture shows twin's real output on the `requests` library, with the code and the message shortened.
 
 ## Use
 
