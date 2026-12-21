@@ -1,0 +1,137 @@
+mod support;
+use serde_json::{Value, json};
+use std::io::Write;
+use std::process::{Command, Stdio};
+use support::{GREET, PY_SUM, SUM, SUM_REWRITTEN, TestRepo, sum_renamed};
+use twin::hook;
+
+const START: [(&str, &str); 2] = [("src/sum.ts", SUM), ("src/greet.ts", GREET)];
+
+fn input(repo: &TestRepo, tool: &str, file: &str, mut fields: Value) -> hook::Input {
+    fields["file_path"] = json!(repo.root().join(file));
+    serde_json::from_value(json!({ "session_id": "s", "cwd": repo.root(), "tool_name": tool, "tool_input": fields })).unwrap()
+}
+
+fn guard(repo: &TestRepo, tool: &str, file: &str, fields: Value) -> Option<String> {
+    let output = hook::guard(&input(repo, tool, file, fields), |folder| repo.open(folder)).unwrap()?;
+    assert_eq!(output["hookSpecificOutput"]["permissionDecision"], "deny");
+    Some(output["hookSpecificOutput"]["permissionDecisionReason"].as_str().unwrap().to_string())
+}
+
+fn advise(repo: &TestRepo, file: &str) -> Option<String> {
+    let output = hook::advise(&input(repo, "Write", file, json!({})), |folder| repo.open(folder)).unwrap()?;
+    Some(output["hookSpecificOutput"]["additionalContext"].as_str().unwrap().to_string())
+}
+
+#[test]
+fn denies_an_exact_copy_and_names_the_original() {
+    let repo = TestRepo::indexed(&[START[0], START[1], ("shop/sum.py", PY_SUM)]);
+    let before = repo.embedded();
+    let reason = guard(&repo, "Write", "src/deep/new/file.ts", json!({ "content": sum_renamed() })).unwrap();
+    assert!(reason.contains("sumAmounts is an exact copy of totalOf (src/sum.ts:1)"), "{reason}");
+    let reason = guard(&repo, "Write", "shop/other.py", json!({ "content": PY_SUM.replace("total_of", "add") })).unwrap();
+    assert!(reason.contains("add is an exact copy of total_of (shop/sum.py:1)"), "{reason}");
+    assert_eq!(repo.embedded(), before, "the guard never needs the model");
+}
+
+#[test]
+fn denies_edits_that_add_an_exact_copy() {
+    let repo = TestRepo::indexed(&START);
+    let with_copy = format!("{}\nexport function greeting", sum_renamed());
+    let edit = json!({ "old_string": "export function greeting", "new_string": with_copy });
+    assert!(guard(&repo, "Edit", "src/greet.ts", edit.clone()).is_some());
+    let first = json!({ "old_string": "Good morning", "new_string": "Morning" });
+    assert!(guard(&repo, "MultiEdit", "src/greet.ts", json!({ "edits": [first, edit] })).is_some());
+    let twice = json!({ "content": format!("{SUM}\n{}", sum_renamed()) });
+    assert!(guard(&repo, "Write", "src/sum.ts", twice).is_some(), "a copy within its own file");
+}
+
+#[test]
+fn lets_a_rewritten_function_through_and_advises_afterwards() {
+    let repo = TestRepo::indexed(&START);
+    let before = repo.embedded();
+    assert_eq!(guard(&repo, "Write", "src/new.ts", json!({ "content": SUM_REWRITTEN })), None);
+    repo.write("src/new.ts", SUM_REWRITTEN);
+    let advice = advise(&repo, "src/new.ts").unwrap();
+    assert!(advice.contains("amountTotal (src/new.ts:1) is closest to:\n- totalOf (src/sum.ts:1)"), "{advice}");
+    assert_eq!(repo.embedded(), before + 1, "its embedding was stored");
+    assert_eq!(advise(&repo, "src/new.ts"), None, "advice is given once");
+}
+
+#[test]
+fn an_edit_that_never_happened_gets_no_advice() {
+    let repo = TestRepo::indexed(&START);
+    guard(&repo, "Write", "src/new.ts", json!({ "content": SUM_REWRITTEN }));
+    assert_eq!(advise(&repo, "src/new.ts"), None);
+}
+
+#[test]
+fn has_no_opinion_when_no_function_is_added() {
+    let repo = TestRepo::indexed(&START);
+    for (tool, file, fields) in [
+        ("Edit", "src/greet.ts", json!({ "old_string": "Good morning", "new_string": "Morning" })),
+        ("Edit", "src/greet.ts", json!({ "old_string": "not in the file", "new_string": SUM })),
+        ("Write", "README.md", json!({ "content": SUM })),
+        ("Write", "src/sum.ts", json!({ "content": format!("{SUM}// done\n") })),
+        ("Read", "src/sum.ts", json!({})),
+    ] {
+        assert_eq!(guard(&repo, tool, file, fields), None, "{tool} {file}");
+    }
+    assert_eq!(advise(&repo, "src/greet.ts"), None);
+}
+
+#[test]
+fn a_copy_that_must_exist_gets_through() {
+    let repo = TestRepo::indexed(&START);
+    assert_eq!(guard(&repo, "Write", "src/new.ts", json!({ "content": format!("// twin: allow shipped on its own\n{}", sum_renamed()) })), None);
+    assert_eq!(guard(&repo, "Write", "src/app/x/page.ts", json!({ "content": sum_renamed() })), None);
+}
+
+#[test]
+fn moving_a_function_works_when_the_original_goes_first() {
+    let repo = TestRepo::indexed(&START);
+    std::fs::remove_file(repo.root().join("src/sum.ts")).unwrap();
+    assert_eq!(guard(&repo, "Write", "src/moved.ts", json!({ "content": SUM })), None);
+}
+
+#[test]
+fn does_nothing_in_a_repo_that_was_never_indexed() {
+    let repo = TestRepo::new(&START);
+    assert_eq!(guard(&repo, "Write", "src/new.ts", json!({ "content": sum_renamed() })), None);
+    assert!(!repo.index().exists());
+}
+
+#[test]
+fn the_commands_never_fail_an_edit() {
+    for command in ["guard", "advise"] {
+        for stdin in ["not json", "{}", r#"{"tool_name":"Write","tool_input":{"file_path":"/a.ts","content":"x"}}"#] {
+            let mut child = Command::new(env!("CARGO_BIN_EXE_twin")).arg(command).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
+            child.stdin.take().unwrap().write_all(stdin.as_bytes()).unwrap();
+            let output = child.wait_with_output().unwrap();
+            assert_eq!((output.status.code(), output.stdout.len()), (Some(0), 0), "{command} {stdin}");
+        }
+    }
+}
+
+#[test]
+fn scan_leaves_test_code_out_unless_asked() {
+    let repo = TestRepo::new(&[START[0], ("src/copy.ts", &sum_renamed()), ("tests/a.ts", GREET), ("tests/b.ts", GREET)]);
+    let home = repo.root().join("../home");
+    let scan = |args: &[&str]| {
+        // No time to embed: exact copies need no model.
+        let output = Command::new(env!("CARGO_BIN_EXE_twin")).args(["scan", "--json", "--max-seconds", "0"]).args(args).current_dir(repo.root()).env("TWIN_HOME", &home).output().unwrap();
+        let json: Value = serde_json::from_slice(&output.stdout).unwrap();
+        json["copies"].as_array().unwrap().len()
+    };
+    assert_eq!((scan(&[]), scan(&["--tests"])), (1, 2));
+}
+
+#[test]
+fn a_function_inside_another_one_is_never_the_answer() {
+    let inside = format!("export function Panel(props: Props) {{\n{}\n  return totalOf(props.rows);\n}}\n", SUM.replace("export ", ""));
+    let repo = TestRepo::indexed(&[("src/panel.tsx", &inside)]);
+    assert_eq!(guard(&repo, "Write", "src/new.ts", json!({ "content": sum_renamed() })), None);
+    let repo = TestRepo::indexed(&START);
+    let reason = guard(&repo, "Write", "src/panel.tsx", json!({ "content": inside })).unwrap();
+    assert!(reason.contains("totalOf is an exact copy of totalOf (src/sum.ts:1)"), "but it can repeat one that is reusable: {reason}");
+}

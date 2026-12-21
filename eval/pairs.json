@@ -1,0 +1,170 @@
+[
+ {
+  "language": "ts",
+  "text": "split a list into batches of a given size",
+  "a": "function chunk(arr,n){const out=[];for(let i=0;i<arr.length;i+=n)out.push(arr.slice(i,i+n));return out}",
+  "b": "const splitIntoBatches=(items,size)=>items.reduce((acc,x,i)=>{if(i%size===0)acc.push([]);acc[acc.length-1].push(x);return acc},[])"
+ },
+ {
+  "language": "ts",
+  "text": "wait until calls stop before running a function",
+  "a": "function debounce(fn,ms){let t;return(...a)=>{clearTimeout(t);t=setTimeout(()=>fn(...a),ms)}}",
+  "b": "const waitForQuiet=(callback,delay)=>{let handle=null;return function(...args){if(handle!==null)clearTimeout(handle);handle=setTimeout(()=>{handle=null;callback.apply(this,args)},delay)}}"
+ },
+ {
+  "language": "ts",
+  "text": "turn a title into a url slug",
+  "a": "function slugify(s){return s.toLowerCase().trim().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')}",
+  "b": "const toUrlKey=(title)=>title.trim().split(/[^A-Za-z0-9]+/).filter(Boolean).map(w=>w.toLowerCase()).join('-')"
+ },
+ {
+  "language": "ts",
+  "text": "group items by a key",
+  "a": "function groupBy(xs,f){const m={};for(const x of xs){(m[f(x)]??=[]).push(x)}return m}",
+  "b": "const bucketize=(list,keyOf)=>list.reduce((acc,item)=>{const k=keyOf(item);return {...acc,[k]:[...(acc[k]||[]),item]}},{})"
+ },
+ {
+  "language": "ts",
+  "text": "try an async call again with growing waits when it fails",
+  "a": "async function retry(fn,n){for(let i=0;;i++){try{return await fn()}catch(e){if(i>=n)throw e;await new Promise(r=>setTimeout(r,2**i*100))}}}",
+  "b": "const withBackoff=async(task,left=3,wait=100)=>{try{return await task()}catch(err){if(left===0)throw err;await sleep(wait);return withBackoff(task,left-1,wait*2)}}"
+ },
+ {
+  "language": "ts",
+  "text": "show a file size in KB or MB",
+  "a": "function formatBytes(b){const u=['B','KB','MB','GB'];let i=0;while(b>=1024&&i<3){b/=1024;i++}return b.toFixed(1)+' '+u[i]}",
+  "b": "const humanFileSize=(size)=>{const p=Math.min(3,Math.floor(Math.log(size)/Math.log(1024)));return `${(size/1024**p).toFixed(1)} ${['B','KB','MB','GB'][p]}`}"
+ },
+ {
+  "language": "ts",
+  "text": "first letters of a person's name for an avatar",
+  "a": "function initials(name){return name.split(' ').map(p=>p[0]).slice(0,2).join('').toUpperCase()}",
+  "b": "const avatarLetters=(fullName)=>{const [a,b]=fullName.trim().split(/\\s+/);return ((a?.charAt(0)??'')+(b?.charAt(0)??'')).toUpperCase()}"
+ },
+ {
+  "language": "ts",
+  "text": "check that a string is an email address",
+  "a": "function isEmail(s){return /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(s)}",
+  "b": "const looksLikeMailAddress=(value)=>{const at=value.indexOf('@');return at>0&&value.lastIndexOf('.')>at+1&&!value.includes(' ')}"
+ },
+ {
+  "language": "ts",
+  "text": "limit a number to a range",
+  "a": "function clamp(v,lo,hi){return Math.max(lo,Math.min(hi,v))}",
+  "b": "const keepInRange=(n,min,max)=>{if(n<min)return min;if(n>max)return max;return n}"
+ },
+ {
+  "language": "ts",
+  "text": "number of days between two dates",
+  "a": "function daysBetween(a,b){return Math.round((b.getTime()-a.getTime())/86400000)}",
+  "b": "const elapsedDays=(start,end)=>{const MS_PER_DAY=24*60*60*1000;return Math.round((Number(end)-Number(start))/MS_PER_DAY)}"
+ },
+ {
+  "language": "ts",
+  "text": "shorten long text with an ellipsis",
+  "a": "function truncate(s,n){return s.length>n?s.slice(0,n-1)+'…':s}",
+  "b": "const ellipsize=(text,max)=>{if(text.length<=max)return text;return `${text.substring(0,max-1)}…`}"
+ },
+ {
+  "language": "ts",
+  "text": "compare two values deeply",
+  "a": "function deepEqual(a,b){if(a===b)return true;if(typeof a!=='object'||typeof b!=='object'||!a||!b)return false;const k=Object.keys(a);return k.length===Object.keys(b).length&&k.every(x=>deepEqual(a[x],b[x]))}",
+  "b": "const sameStructure=(left,right)=>{if(Object.is(left,right))return true;if(left===null||right===null||typeof left!=='object'||typeof right!=='object')return false;for(const key of new Set([...Object.keys(left),...Object.keys(right)]))if(!sameStructure(left[key],right[key]))return false;return true}"
+ },
+ {
+  "language": "ts",
+  "text": "remove duplicates from a list by key",
+  "a": "function uniqBy(xs,f){const seen=new Set();return xs.filter(x=>{const k=f(x);if(seen.has(k))return false;seen.add(k);return true})}",
+  "b": "const dedupe=(rows,keyOf)=>[...new Map(rows.map(r=>[keyOf(r),r]).reverse()).values()].reverse()"
+ },
+ {
+  "language": "ts",
+  "text": "read url query parameters into an object",
+  "a": "function parseQuery(q){return Object.fromEntries(new URLSearchParams(q))}",
+  "b": "const readSearchParams=(str)=>{const res={};for(const part of str.replace(/^\\?/,'').split('&')){const [k,v]=part.split('=');res[decodeURIComponent(k)]=decodeURIComponent(v??'')}return res}"
+ },
+ {
+  "language": "ts",
+  "text": "format an amount in cents as euros",
+  "a": "function formatMoney(cents){return new Intl.NumberFormat('fr-FR',{style:'currency',currency:'EUR'}).format(cents/100)}",
+  "b": "const displayPrice=(amountInCents)=>(amountInCents/100).toLocaleString('fr-FR',{style:'currency',currency:'EUR'})"
+ },
+ {
+  "language": "ts",
+  "text": "domain of an email address",
+  "a": "function domainOf(email){return email.split('@')[1].toLowerCase()}",
+  "b": "const getEmailHost=(address)=>{const i=address.lastIndexOf('@');return address.slice(i+1).toLowerCase()}"
+ },
+ {
+  "language": "ts",
+  "text": "run async jobs with a concurrency limit",
+  "a": "async function mapLimit(xs,n,f){const out=[];let i=0;await Promise.all(Array.from({length:n},async()=>{while(i<xs.length){const j=i++;out[j]=await f(xs[j])}}));return out}",
+  "b": "const runPool=async(jobs,concurrency,worker)=>{const results=new Array(jobs.length);const queue=jobs.map((job,idx)=>({job,idx}));const loop=async()=>{for(let n=queue.shift();n;n=queue.shift())results[n.idx]=await worker(n.job)};await Promise.all(Array(concurrency).fill(0).map(loop));return results}"
+ },
+ {
+  "language": "ts",
+  "text": "copy an object without some fields",
+  "a": "function omit(o,keys){return Object.fromEntries(Object.entries(o).filter(([k])=>!keys.includes(k)))}",
+  "b": "const withoutFields=(record,fields)=>{const copy={...record};for(const f of fields)delete copy[f];return copy}"
+ },
+ {
+  "language": "ts",
+  "text": "escape html characters",
+  "a": "function escapeHtml(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}",
+  "b": "const sanitizeMarkup=(raw)=>raw.replace(/[&<>]/g,(c)=>({'&':'&amp;','<':'&lt;','>':'&gt;'})[c])"
+ },
+ {
+  "language": "ts",
+  "text": "add up a value over a list",
+  "a": "function sum(xs,f){let t=0;for(const x of xs)t+=f(x);return t}",
+  "b": "const totalBy=(rows,pick)=>rows.map(pick).reduce((a,b)=>a+b,0)"
+ },
+ {
+  "language": "py",
+  "text": "split a list into batches of a given size",
+  "a": "def chunks(xs, n):\n    for i in range(0, len(xs), n):\n        yield xs[i:i + n]\n",
+  "b": "def in_batches(items, size):\n    batch = []\n    for item in items:\n        batch.append(item)\n        if len(batch) == size:\n            yield batch\n            batch = []\n    if batch:\n        yield batch\n"
+ },
+ {
+  "language": "py",
+  "text": "turn a title into a url slug",
+  "a": "def slugify(s):\n    return re.sub(r'[^a-z0-9]+', '-', s.lower()).strip('-')\n",
+  "b": "def url_key(title):\n    words = ''.join(c if c.isalnum() else ' ' for c in title.lower()).split()\n    return '-'.join(words)\n"
+ },
+ {
+  "language": "py",
+  "text": "group items by a key",
+  "a": "def group_by(xs, f):\n    out = defaultdict(list)\n    for x in xs:\n        out[f(x)].append(x)\n    return out\n",
+  "b": "def bucketize(rows, key):\n    buckets = {}\n    for row in rows:\n        buckets.setdefault(key(row), []).append(row)\n    return buckets\n"
+ },
+ {
+  "language": "py",
+  "text": "try a call again with growing waits when it fails",
+  "a": "def retry(fn, times=3):\n    for i in range(times):\n        try:\n            return fn()\n        except Exception:\n            if i == times - 1:\n                raise\n            time.sleep(2 ** i)\n",
+  "b": "def with_backoff(task, left=2, wait=1):\n    try:\n        return task()\n    except Exception:\n        if left == 0:\n            raise\n        time.sleep(wait)\n        return with_backoff(task, left - 1, wait * 2)\n"
+ },
+ {
+  "language": "py",
+  "text": "read a nested value from a dict by a dotted path",
+  "a": "def get_path(d, path):\n    for part in path.split('.'):\n        if not isinstance(d, dict) or part not in d:\n            return None\n        d = d[part]\n    return d\n",
+  "b": "def dig(data, dotted):\n    try:\n        return functools.reduce(operator.getitem, dotted.split('.'), data)\n    except (KeyError, TypeError):\n        return None\n"
+ },
+ {
+  "language": "py",
+  "text": "merge two dicts deeply",
+  "a": "def deep_merge(a, b):\n    out = dict(a)\n    for k, v in b.items():\n        out[k] = deep_merge(out[k], v) if isinstance(v, dict) and isinstance(out.get(k), dict) else v\n    return out\n",
+  "b": "def combine_settings(base, override):\n    result = {**base, **override}\n    for key in base.keys() & override.keys():\n        if isinstance(base[key], dict) and isinstance(override[key], dict):\n            result[key] = combine_settings(base[key], override[key])\n    return result\n"
+ },
+ {
+  "language": "py",
+  "text": "amount with currency from cents",
+  "a": "def format_money(cents, currency='EUR'):\n    return f'{cents / 100:,.2f} {currency}'\n",
+  "b": "def display_price(amount_in_cents, code='EUR'):\n    euros, rest = divmod(amount_in_cents, 100)\n    return '{:,}.{:02d} {}'.format(euros, rest, code)\n"
+ },
+ {
+  "language": "py",
+  "text": "remove duplicates but keep the order",
+  "a": "def unique(xs):\n    seen = set()\n    return [x for x in xs if not (x in seen or seen.add(x))]\n",
+  "b": "def drop_repeats(items):\n    result = []\n    for item in items:\n        if item not in result:\n            result.append(item)\n    return result\n"
+ }
+]
