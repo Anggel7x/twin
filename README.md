@@ -1,3 +1,5 @@
+<img src="assets/icon.svg" width="96" height="96" alt="">
+
 # twin
 
 Finds functions that already exist in your repo, even when they were written differently.
