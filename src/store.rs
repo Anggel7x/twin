@@ -29,16 +29,17 @@ impl Store {
         if let Some(folder) = path.parent() {
             std::fs::create_dir_all(folder)?;
         }
-        let db = Connection::open(path)?;
+        let mut db = Connection::open(path)?;
         // Several sessions share the file, so wait for each other's writes.
         db.busy_timeout(Duration::from_secs(5))?;
         db.pragma_update(None, "journal_mode", "wal")?;
         db.pragma_update(None, "synchronous", "normal")?;
         db.execute_batch(
-            "create table if not exists vectors (key text primary key, vector blob not null, used_at integer not null) without rowid;
+            "create table if not exists vectors (key text primary key, vector blob not null, used_at integer not null);
              create table if not exists pending (session text not null, file text not null, name text not null, at integer not null, primary key (session, file, name)) without rowid;
              create table if not exists busy (session text primary key, at integer not null) without rowid;",
         )?;
+        shrink(&mut db)?;
         Ok(Store { db })
     }
 
@@ -114,6 +115,29 @@ impl Store {
     }
 }
 
+/// Converts an index of twin 0.1.0. Its table was `without rowid`, which spends whole pages
+/// on each vector and made the file three times as large.
+fn shrink(db: &mut Connection) -> Result<()> {
+    let is_old = |db: &Connection| db.query_row("select exists (select 1 from sqlite_master where name = 'vectors' and sql like '%without rowid%')", [], |row| row.get::<_, bool>(0));
+    if !is_old(db)? {
+        return Ok(());
+    }
+    let change = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    // Another process may have converted it while this one waited.
+    if is_old(&change)? {
+        change.execute_batch(
+            "create table smaller (key text primary key, vector blob not null, used_at integer not null);
+             insert into smaller select key, vector, used_at from vectors;
+             drop table vectors;
+             alter table smaller rename to vectors;",
+        )?;
+    }
+    change.commit()?;
+    // Gives the space back. When another process is reading, the file stays large but works.
+    let _ = db.execute_batch("vacuum");
+    Ok(())
+}
+
 fn now() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |time| time.as_secs() as i64)
 }
@@ -134,6 +158,28 @@ mod tests {
         store.add(&[("old".into(), vec![1.0]), ("used".into(), vec![0.5, -2.0])]).unwrap();
         store.keep_at([&"used".to_string()].into_iter(), now() + 31 * DAY).unwrap();
         assert_eq!(store.vectors().unwrap(), HashMap::from([("used".to_string(), vec![0.5, -2.0])]));
+    }
+
+    #[test]
+    fn an_index_of_the_first_version_is_kept_and_shrinks() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("index.sqlite");
+        let entries: Vec<(String, Vector)> = (0..500).map(|at| (format!("{at:064}"), vec![at as f32; 256])).collect();
+        let old = Connection::open(&path).unwrap();
+        old.execute_batch("create table vectors (key text primary key, vector blob not null, used_at integer not null) without rowid").unwrap();
+        for (key, vector) in &entries {
+            let bytes: Vec<u8> = vector.iter().flat_map(|value| value.to_le_bytes()).collect();
+            old.execute("insert into vectors values (?1, ?2, ?3)", params![key, bytes, now()]).unwrap();
+        }
+        drop(old);
+        let before = std::fs::metadata(&path).unwrap().len();
+        let mut store = Store::open(&path).unwrap();
+        assert_eq!(store.vectors().unwrap(), entries.into_iter().collect());
+        store.add(&[("new".into(), vec![1.0])]).unwrap();
+        drop(store);
+        assert_eq!(Store::open(&path).unwrap().vectors().unwrap().len(), 501);
+        let after = std::fs::metadata(&path).unwrap().len();
+        assert!(after * 2 < before, "{before} bytes became {after}");
     }
 
     #[test]
