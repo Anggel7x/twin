@@ -1,6 +1,6 @@
 [package]
 name = "twin"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 description = "Finds functions that already exist in your repo, even when they were written differently. Runs locally."
 publish = false
