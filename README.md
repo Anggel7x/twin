@@ -13,7 +13,7 @@ Reads TypeScript, JavaScript and Python.
 
 <img src="assets/how-it-works.svg" width="100%" alt="twin stops AI from writing the same code twice. Claude writes a function, prefix_to_mask. The twin hook places it on a map of every function in the repo, where it lands next to dotted_netmask, which does the same job with different code. The hook then tells Claude to use the existing one.">
 
-Run `twin index` once and turn on [the hooks](#with-claude-code). From then on this happens by itself, on every edit Claude makes. An exact copy is stopped before it is written.
+Run `twin index` once and turn on [the hooks](#with-claude-code). From then on this happens by itself, on every edit Claude makes and every Bash command it runs. An exact copy in an edit is stopped before it is written; one that a Bash command wrote is reported right after.
 
 The picture shows twin's real output on the `requests` library, with the code and the message shortened.
 
@@ -21,8 +21,8 @@ The picture shows twin's real output on the `requests` library, with the code an
 
 | What | When it runs | Time |
 |---|---|---:|
-| `twin guard` | Before each edit, which waits for it | 0.05 s |
-| `twin advise` | After each edit, in the background | 0.7 s |
+| `twin guard` | Before each edit and after each Bash command, which wait for it | 0.05 s |
+| `twin advise` | After each edit, in the background, and after each Bash command that adds a function | 0.7 s |
 | `twin find` | When you ask | 0.7 s |
 | `twin check` | When you ask, here with one new function | 0.8 s |
 | `twin scan` | When you ask | 0.05 s |
@@ -63,14 +63,25 @@ In the repo's `.claude/settings.json`:
       { "matcher": "Write|Edit|MultiEdit", "hooks": [{ "type": "command", "command": "twin guard", "timeout": 2 }] }
     ],
     "PostToolUse": [
-      { "matcher": "Write|Edit|MultiEdit", "hooks": [{ "type": "command", "command": "twin advise", "async": true }] }
+      { "matcher": "Write|Edit|MultiEdit", "hooks": [{ "type": "command", "command": "twin advise", "async": true }] },
+      { "matcher": "Bash", "hooks": [{ "type": "command", "command": "twin guard", "timeout": 2 }, { "type": "command", "command": "twin advise", "timeout": 10 }] }
+    ],
+    "PostToolUseFailure": [
+      { "matcher": "Bash", "hooks": [{ "type": "command", "command": "twin guard", "timeout": 2 }, { "type": "command", "command": "twin advise", "timeout": 10 }] }
     ]
   }
 }
 ```
 
 - `twin guard` denies an edit that adds an exact copy. The edit waits for it, so it loads no model and gives up after 1 second.
-- `twin advise` runs in the background and tells the agent which functions are closest to the ones it added.
+- After a Bash command, `twin guard` reports the exact copies the command wrote. What a command will write can't be known beforehand, so it can't stop them.
+- `twin advise` tells the agent which functions are closest to the ones it added.
+
+After an edit `twin advise` runs in the background, and Claude Code passes on what it says at the next message of the user. After Bash it runs in the foreground, so the agent hears it at once; a command that added no function waits about 0.1 s.
+
+After Bash, both look at the repo of the current folder and of each path in the command, in the files changed since the command started. They leave out code that git brought, and miss what a command in the background writes later and a repo that the command names only through a loop variable.
+
+Claude Code reads the hooks of the folder a session starts in, and of no other. When you start sessions in a folder above your repos, put the hooks there too.
 
 Both do nothing in a repo without an index, and neither ever fails an edit.
 

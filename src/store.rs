@@ -37,6 +37,7 @@ impl Store {
         db.execute_batch(
             "create table if not exists vectors (key text primary key, vector blob not null, used_at integer not null);
              create table if not exists pending (session text not null, file text not null, name text not null, at integer not null, primary key (session, file, name)) without rowid;
+             create table if not exists told (session text not null, what text not null, file text not null, name text not null, at integer not null, primary key (session, what, file, name)) without rowid;
              create table if not exists busy (session text primary key, at integer not null) without rowid;",
         )?;
         shrink(&mut db)?;
@@ -78,6 +79,7 @@ impl Store {
         }
         change.execute("delete from vectors where used_at < ?1", [now - UNUSED_DAYS * DAY])?;
         change.execute("delete from pending where at < ?1", [now - DAY])?;
+        change.execute("delete from told where at < ?1", [now - UNUSED_DAYS * DAY])?;
         Ok(change.commit()?)
     }
 
@@ -87,6 +89,11 @@ impl Store {
             change.execute("insert or replace into pending values (?1, ?2, ?3, ?4)", params![session, file, name, now()])?;
         }
         Ok(change.commit()?)
+    }
+
+    /// Notes that the session heard this about the function. False when it already had.
+    pub fn tell(&mut self, session: &str, what: &str, function: &Pending) -> Result<bool> {
+        Ok(self.db.execute("insert or ignore into told values (?1, ?2, ?3, ?4, ?5)", params![session, what, function.file, function.name, now()])? == 1)
     }
 
     /// Makes this process the only one advising the session. False when another already is:

@@ -3,8 +3,10 @@ use anyhow::{Context, Result, bail};
 use rayon::prelude::*;
 use serde::Deserialize;
 use std::collections::BTreeSet;
+use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 /// Bigger files are not written by hand.
 const MAX_FILE_BYTES: u64 = 1_000_000;
@@ -112,6 +114,27 @@ impl Repo {
         }
     }
 
+    /// HEAD without the commits made since then on top of it. A merge stays: what it brings is not new code.
+    pub fn head_before(&self, since: SystemTime) -> Result<String> {
+        let since = seconds(since);
+        let log = git(&self.root, &["log", "--first-parent", "-n", "50", "--format=%H %ct %P"])?;
+        let mut commit = String::new();
+        for line in log.lines() {
+            let mut fields = line.split(' ');
+            commit = fields.next().unwrap_or_default().to_string();
+            let made = fields.next().and_then(|at| at.parse().ok()).unwrap_or(0);
+            if made < since || fields.count() != 1 {
+                break;
+            }
+        }
+        Ok(commit)
+    }
+
+    /// By the time of its last change of any kind, as `mv` keeps the time of writing.
+    pub fn written_since(&self, file: &str, since: SystemTime) -> bool {
+        std::fs::metadata(self.root.join(file)).is_ok_and(|meta| meta.ctime() >= seconds(since))
+    }
+
     pub fn changed_since(&self, commit: &str) -> Result<Changed> {
         let diff = |filter: &str| self.list(&["diff", "--name-only", "-z", "--no-renames", filter, commit]);
         let mut now = diff("--diff-filter=AM")?;
@@ -126,6 +149,10 @@ impl Repo {
     fn list(&self, args: &[&str]) -> Result<BTreeSet<String>> {
         Ok(git(&self.root, args)?.split('\0').filter(|file| self.includes(file)).map(String::from).collect())
     }
+}
+
+fn seconds(time: SystemTime) -> i64 {
+    time.duration_since(UNIX_EPOCH).map_or(0, |time| time.as_secs() as i64)
 }
 
 /// `git@github.com:a/b.git` and `https://token@github.com/a/b` are the same repo.

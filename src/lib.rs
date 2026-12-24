@@ -16,7 +16,7 @@ use rayon::prelude::*;
 use repo::{Repo, twin_home};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::time::Instant;
+use std::time::{Instant, SystemTime};
 use store::{Pending, Store, Vector};
 
 /// Longer functions are compared by their beginning.
@@ -197,6 +197,23 @@ impl Twin {
         others.remove(file);
         let mut functions = self.repo.functions_in(&others);
         functions.extend(now);
+        let copied = copies(&added, &functions);
+        let ask = worth_advice(&added, &copied);
+        Ok((copied, ask))
+    }
+
+    /// What the files written since then add to the last commit before it: the exact copies, and what
+    /// deserves advice. Needs no model. Code that came with a pull or a switch is in that commit.
+    pub fn check_written(&self, since: SystemTime) -> Result<(Vec<Finding>, Vec<Function>)> {
+        let commit = self.repo.head_before(since)?;
+        let mut changed = self.repo.changed_since(&commit)?;
+        changed.now.retain(|file| self.repo.written_since(file, since));
+        if changed.now.is_empty() {
+            return Ok((vec![], vec![]));
+        }
+        let before = self.repo.functions_at(&commit, &changed.before);
+        let functions = self.repo.functions()?;
+        let added = added(functions.iter().filter(|function| changed.now.contains(&function.file)), &before);
         let copied = copies(&added, &functions);
         let ask = worth_advice(&added, &copied);
         Ok((copied, ask))
