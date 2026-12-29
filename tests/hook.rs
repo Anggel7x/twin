@@ -193,6 +193,93 @@ fn finds_the_repo_in_the_command_when_the_session_is_elsewhere() {
     assert!(hook::guard(&silent, |folder| repo.open(folder)).unwrap().is_none());
 }
 
+/// Commits `text` on another branch, then on `main` a change of its own to the same file.
+fn diverged(file: &str, text: &str) -> TestRepo {
+    let repo = TestRepo::indexed(&START);
+    repo.git(&["switch", "-qc", "other"]);
+    repo.write(file, text);
+    repo.write("src/shared.ts", "export const side = 'other';\n");
+    repo.git(&["add", "."]);
+    repo.git(&["commit", "-qm", "other"]);
+    repo.git(&["switch", "-q", "main"]);
+    repo.write("src/shared.ts", "export const side = 'main';\n");
+    repo.git(&["add", "."]);
+    repo.git(&["commit", "-qm", "main"]);
+    std::thread::sleep(std::time::Duration::from_millis(2100));
+    repo
+}
+
+#[test]
+fn a_merge_that_stopped_at_a_conflict_brings_no_new_code() {
+    let repo = diverged("src/new.ts", &format!("{SUM_REWRITTEN}{}", sum_renamed()));
+    assert!(!repo.try_git(&["merge", "-q", "other"]), "it conflicts");
+    assert_eq!(after_bash(&repo), (None, None));
+}
+
+#[test]
+fn a_rebase_does_not_make_the_branch_new_again() {
+    let repo = diverged("src/new.ts", &format!("{SUM_REWRITTEN}{}", sum_renamed()));
+    repo.git(&["switch", "-q", "other"]);
+    std::thread::sleep(std::time::Duration::from_millis(2100));
+    repo.git(&["rebase", "-q", "-X", "theirs", "main"]);
+    assert_eq!(after_bash(&repo), (None, None));
+}
+
+#[test]
+fn a_change_all_over_the_repo_does_not_report_the_copies_it_already_had() {
+    let repo = settled(&[START[0], START[1], ("src/copy.ts", &sum_renamed())]);
+    for (file, text) in [("src/sum.ts", SUM.to_string()), ("src/copy.ts", sum_renamed())] {
+        repo.write(file, &text.replace("total +=", "total = total +"));
+    }
+    assert_eq!(after_bash(&repo), (None, None));
+    repo.write("src/greet.ts", &SUM.replace("total +=", "total = total +").replace("totalOf", "greeting"));
+    assert!(after_bash(&repo).0.unwrap().contains("greeting (src/greet.ts:1) is an exact copy of"), "this one became a copy");
+}
+
+#[test]
+fn a_command_that_writes_a_lot_does_not_flood_the_agent() {
+    let repo = settled(&START);
+    let many: String = (0..30).map(|at| format!("{}{}", SUM.replace("totalOf", &format!("copy{at}")), SUM_REWRITTEN.replace("amountTotal", &format!("new{at}")).replace("0)", &format!("{at})")))).collect();
+    repo.write("src/many.ts", &many);
+    let (copies, advice) = after_bash(&repo);
+    let (copies, advice) = (copies.unwrap(), advice.unwrap());
+    assert_eq!(copies.matches(" is an exact copy of ").count(), 10, "{copies}");
+    assert!(copies.contains("20 more"), "{copies}");
+    assert_eq!(advice.matches(" is closest to:").count(), 10, "{advice}");
+    assert!(advice.contains("20 more"), "{advice}");
+    assert_eq!(after_bash(&repo), (None, None), "nor bit by bit");
+}
+
+#[test]
+fn a_command_that_writes_in_many_files_is_a_tool_at_work() {
+    let repo = settled(&START);
+    for at in 0..60 {
+        repo.write(&format!("src/made/{at}.ts"), &SUM_REWRITTEN.replace("amountTotal", &format!("new{at}")));
+    }
+    assert_eq!(after_bash(&repo), (None, None));
+}
+
+#[test]
+fn an_edit_that_was_refused_and_then_went_through_bash_gets_its_advice() {
+    let repo = settled(&START);
+    guard(&repo, "Write", "src/new.ts", json!({ "content": SUM_REWRITTEN }));
+    // Claude Code refused that one, as it does for a file not read yet. Another edit came first.
+    assert_eq!(advise(&repo, "src/greet.ts"), None);
+    repo.write("src/new.ts", SUM_REWRITTEN);
+    assert!(after_bash(&repo).1.is_some());
+}
+
+#[test]
+fn leaves_the_lock_of_git_alone() {
+    let repo = settled(&START);
+    let index = repo.root().join(".git/index");
+    // The same text with a new time: `git diff` would lock and rewrite the index, and fail the agent's next `git add`.
+    repo.write("src/sum.ts", SUM);
+    let before = std::fs::read(&index).unwrap();
+    after_bash(&repo);
+    assert!(std::fs::read(&index).unwrap() == before);
+}
+
 #[test]
 fn the_commands_never_fail_an_edit() {
     for command in ["guard", "advise"] {

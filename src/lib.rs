@@ -25,6 +25,8 @@ const MAX_BYTES: usize = 2000;
 const MIN_COPY_TOKENS: usize = 20;
 /// Saves, and looks at the deadline, after about this much code: some 20 short functions or 3 long ones.
 const SAVE_EVERY_BYTES: usize = 6000;
+/// A command that wrote more source files than this is a codemod, a generator or a copied folder.
+const MAX_WRITTEN_FILES: usize = 50;
 
 pub struct Match {
     pub function: Function,
@@ -178,7 +180,7 @@ impl Twin {
         let ask = worth_advice(&added, &copied);
         let missing = self.update(&functions, &ask, work)?.missing;
         let mut findings: Vec<Finding> = copied;
-        findings.extend(self.advise(ask, &functions, top)?);
+        findings.extend(self.advise_among(ask, &functions, top)?);
         Ok((findings, missing))
     }
 
@@ -202,28 +204,53 @@ impl Twin {
         Ok((copied, ask))
     }
 
-    /// What the files written since then add to the last commit before it: the exact copies, and what
-    /// deserves advice. Needs no model. Code that came with a pull or a switch is in that commit.
+    /// What the files written since then add to the code that was there or that git brought: the exact
+    /// copies, and what deserves advice. Needs no model.
     pub fn check_written(&self, since: SystemTime) -> Result<(Vec<Finding>, Vec<Function>)> {
-        let commit = self.repo.head_before(since)?;
-        let mut changed = self.repo.changed_since(&commit)?;
-        changed.now.retain(|file| self.repo.written_since(file, since));
-        if changed.now.is_empty() {
+        let commits = self.repo.known_since(since)?;
+        let mut now = self.repo.changed_since(&commits[0])?.now;
+        now.retain(|file| self.repo.written_since(file, since));
+        if now.is_empty() || now.len() > MAX_WRITTEN_FILES {
             return Ok((vec![], vec![]));
         }
-        let before = self.repo.functions_at(&commit, &changed.before);
         let functions = self.repo.functions()?;
-        let added = added(functions.iter().filter(|function| changed.now.contains(&function.file)), &before);
-        let copied = copies(&added, &functions);
-        let ask = worth_advice(&added, &copied);
+        let mut before = vec![];
+        let mut new: Option<Vec<Added>> = None;
+        for commit in &commits {
+            let changed = self.repo.changed_since(commit)?;
+            let had = self.repo.functions_at(commit, &changed.before);
+            let mut here = added(functions.iter().filter(|function| now.contains(&function.file) && changed.now.contains(&function.file)), &had);
+            // Only what no commit has is new.
+            if let Some(new) = new {
+                here.retain_mut(|one| new.iter().find(|other| other.function.is(&one.function)).map(|other| one.is_new &= other.is_new).is_some());
+            }
+            before.extend(had);
+            new = Some(here);
+        }
+        let new = new.unwrap_or_default();
+        let mut copied = copies(&new, &functions);
+        // A rename or a codemod changes both of two copies. They were copies already.
+        let key_before = |function: &Function| before.iter().find(|old| old.file == function.file && old.name == function.name).map(|old| &old.exact_key);
+        for finding in &mut copied {
+            if let Some(key) = key_before(&finding.function) {
+                finding.copies.retain(|copy| key_before(copy) != Some(key));
+            }
+        }
+        copied.retain(|finding| !finding.copies.is_empty());
+        let ask = worth_advice(&new, &copied);
         Ok((copied, ask))
     }
 
-    /// What is closest to the queued functions that made it into the working copy.
-    pub fn advise_pending(&mut self, pending: &[Pending], top: usize) -> Result<Vec<Finding>> {
+    /// The queued functions that made it into the working copy.
+    pub fn landed(&self, pending: &[Pending]) -> Result<Vec<Function>> {
+        let files = pending.iter().map(|function| function.file.clone()).collect();
+        Ok(self.repo.functions_in(&files).into_iter().filter(|function| pending.iter().any(|p| p.file == function.file && p.name == function.name)).collect())
+    }
+
+    /// What is closest to these functions of the working copy.
+    pub fn advise(&mut self, ask: Vec<Function>, top: usize) -> Result<Vec<Finding>> {
         let functions = self.repo.functions()?;
-        let ask = functions.iter().filter(|function| pending.iter().any(|p| p.file == function.file && p.name == function.name)).cloned().collect();
-        self.advise(ask, &functions, top)
+        self.advise_among(ask, &functions, top)
     }
 
     /// Groups of exact copies, then the closest pairs of the rest.
@@ -249,7 +276,7 @@ impl Twin {
         Ok((copies, closest_pairs(&functions, &known, top)))
     }
 
-    fn advise(&mut self, ask: Vec<Function>, functions: &[Function], top: usize) -> Result<Vec<Finding>> {
+    fn advise_among(&mut self, ask: Vec<Function>, functions: &[Function], top: usize) -> Result<Vec<Finding>> {
         if ask.is_empty() {
             return Ok(vec![]);
         }

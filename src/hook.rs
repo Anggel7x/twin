@@ -13,6 +13,8 @@ use std::time::{Duration, SystemTime};
 const TOP: usize = 6;
 /// A Bash command that names more repos than this is not writing code in each.
 const MAX_REPOS: usize = 8;
+/// Of what one Bash command wrote, so that a big one does not flood the agent, or keep the model busy for a minute.
+const MAX_TOLD: usize = 10;
 /// For a Claude Code that does not say how long the command ran: its default limit for one.
 const DEFAULT_RUN: Duration = Duration::from_secs(120);
 /// Between the end of the command and the start of the hook.
@@ -68,11 +70,7 @@ pub fn guard(input: &Input, open: impl Fn(&Path) -> Result<Twin>) -> Result<Opti
     }
     if !ask.is_empty() {
         let pending: Vec<Pending> = ask.iter().map(pending).collect();
-        let store = twin.store()?;
-        store.queue(&input.session_id, &pending)?;
-        for function in &pending {
-            store.tell(&input.session_id, "advice", function)?;
-        }
+        twin.store()?.queue(&input.session_id, &pending)?;
     }
     Ok(None)
 }
@@ -80,35 +78,42 @@ pub fn guard(input: &Input, open: impl Fn(&Path) -> Result<Twin>) -> Result<Opti
 fn report_copies(input: &Input, open: impl Fn(&Path) -> Result<Twin>) -> Result<Option<Value>> {
     let mut findings = vec![];
     for (mut twin, copies, _) in written(input, open) {
-        let store = twin.store()?;
         for copy in copies {
-            if store.tell(&input.session_id, "copy", &pending(&copy.function))? {
+            if twin.store()?.tell(&input.session_id, "copy", &pending(&copy.function))? {
                 findings.push(copy);
             }
         }
     }
-    Ok((!findings.is_empty()).then(|| context(input, report(&findings))))
+    let more = findings.len().saturating_sub(MAX_TOLD);
+    findings.truncate(MAX_TOLD);
+    Ok((!findings.is_empty()).then(|| context(input, report(&findings), more)))
 }
 
-/// After an edit or a Bash command, in the background: tells what is closest to the functions it added.
+/// After an edit or a Bash command: tells what is closest to the functions it added.
 pub fn advise(input: &Input, open: impl Fn(&Path) -> Result<Twin>) -> Result<Option<Value>> {
+    let session = &input.session_id;
     let mut findings = vec![];
+    let mut more = 0;
     if input.tool_name == "Bash" {
-        // `guard` runs at the same time, so this can't wait for what it would queue.
+        // `guard` may run at the same time, so this can't wait for what it would queue.
         for (mut twin, _, ask) in written(input, open) {
-            let store = twin.store()?;
-            for function in &ask {
-                let function = pending(function);
-                if store.tell(&input.session_id, "advice", &function)? {
-                    store.queue(&input.session_id, &[function])?;
+            let mut new = vec![];
+            for function in ask.iter().map(pending) {
+                if twin.store()?.tell(session, "advice", &function)? {
+                    new.push(function);
                 }
             }
-            findings.extend(advise_queued(&mut twin, &input.session_id)?);
+            more += new.len().saturating_sub(MAX_TOLD);
+            new.truncate(MAX_TOLD);
+            if !new.is_empty() {
+                twin.store()?.queue(session, &new)?;
+            }
+            findings.extend(advise_queued(&mut twin, session)?);
         }
     } else if let Some((mut twin, _, _)) = locate(input, open)? {
-        findings = advise_queued(&mut twin, &input.session_id)?;
+        findings = advise_queued(&mut twin, session)?;
     }
-    Ok((!findings.is_empty()).then(|| context(input, advice(&findings))))
+    Ok((!findings.is_empty()).then(|| context(input, advice(&findings), more)))
 }
 
 fn advise_queued(twin: &mut Twin, session: &str) -> Result<Vec<Finding>> {
@@ -117,17 +122,25 @@ fn advise_queued(twin: &mut Twin, session: &str) -> Result<Vec<Finding>> {
         return Ok(findings);
     }
     loop {
-        let pending = twin.store()?.take(session)?;
-        if pending.is_empty() {
+        let queued = twin.store()?.take(session)?;
+        if queued.is_empty() {
             break;
         }
-        findings.extend(twin.advise_pending(&pending, TOP)?);
+        // Only now, as Claude Code may have refused the edit that queued it.
+        let landed = twin.landed(&queued)?;
+        for function in &landed {
+            twin.store()?.tell(session, "advice", &pending(function))?;
+        }
+        findings.extend(twin.advise(landed, TOP)?);
     }
     Ok(findings)
 }
 
 /// A failed command, which may have written files first, has an event of its own.
-fn context(input: &Input, text: String) -> Value {
+fn context(input: &Input, mut text: String, more: usize) -> Value {
+    if more > 0 {
+        text += &format!("\nAnd {more} more functions, not listed: `twin check --max-seconds 60` shows them all.");
+    }
     let event = if input.hook_event_name == "PostToolUseFailure" { "PostToolUseFailure" } else { "PostToolUse" };
     json!({ "hookSpecificOutput": { "hookEventName": event, "additionalContext": text } })
 }
@@ -232,7 +245,7 @@ fn denial(copies: &[Finding]) -> String {
 fn report(copies: &[Finding]) -> String {
     let mut lines = vec!["twin: your last command wrote code that already exists in the repo.".to_string()];
     lines.extend(copies.iter().map(|copy| copy_line(&describe(&copy.function), copy)));
-    lines.push("Use the existing function and remove yours, moving it to a shared file if needed.".into());
+    lines.push("Use the existing function and remove yours, moving it to a shared file if needed. If you are moving it, delete the original.".into());
     lines.push("If the copy must exist, put a comment `twin: allow <reason>` right above it.".into());
     lines.join("\n")
 }

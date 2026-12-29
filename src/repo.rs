@@ -114,8 +114,22 @@ impl Repo {
         }
     }
 
+    /// The commits whose code was there before `since`, or that git brought after it: HEAD without the commits
+    /// made since then, where HEAD was at that time, and what an unfinished merge is bringing.
+    pub fn known_since(&self, since: SystemTime) -> Result<Vec<String>> {
+        let mut commits = vec![self.head_before(since)?];
+        // A rebase makes every commit of the branch anew. The reflog still has the old ones.
+        let moves = git(&self.root, &["log", "-g", "-n", "200", "--date=unix", "--format=%H %gd", "HEAD"]).unwrap_or_default();
+        let at = |line: &str| line.rsplit_once("@{").and_then(|(_, at)| at.trim_end_matches('}').parse::<i64>().ok());
+        let was = moves.lines().find(|line| at(line).is_some_and(|at| at < seconds(since))).and_then(|line| line.split(' ').next());
+        commits.extend(was.map(String::from));
+        commits.extend(git(&self.root, &["rev-parse", "-q", "--verify", "MERGE_HEAD"]).ok().map(|commit| commit.trim().to_string()));
+        commits.dedup();
+        Ok(commits)
+    }
+
     /// HEAD without the commits made since then on top of it. A merge stays: what it brings is not new code.
-    pub fn head_before(&self, since: SystemTime) -> Result<String> {
+    fn head_before(&self, since: SystemTime) -> Result<String> {
         let since = seconds(since);
         let log = git(&self.root, &["log", "--first-parent", "-n", "50", "--format=%H %ct %P"])?;
         let mut commit = String::new();
@@ -171,7 +185,8 @@ fn normalise_remote(url: &str) -> String {
 }
 
 fn git(folder: &Path, args: &[&str]) -> Result<String> {
-    let output = Command::new("git").arg("-C").arg(folder).args(args).output().context("cannot run git")?;
+    // Without the setting, `git diff` takes the index lock to save file times, and the agent's own git fails meanwhile.
+    let output = Command::new("git").arg("-C").arg(folder).args(["-c", "diff.autoRefreshIndex=false"]).args(args).output().context("cannot run git")?;
     if !output.status.success() {
         bail!("git {}: {}", args[0], String::from_utf8_lossy(&output.stderr).trim());
     }

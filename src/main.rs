@@ -55,7 +55,7 @@ enum Command {
     },
     /// Claude Code hook: deny an edit that adds an exact copy, or report one that a Bash command wrote
     Guard,
-    /// Claude Code hook after an edit or a Bash command, async: tell what is similar to what was added
+    /// Claude Code hook after an edit or a Bash command: tell what is similar to what was added
     Advise,
 }
 

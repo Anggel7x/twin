@@ -100,7 +100,8 @@ fn product_code_is_not_compared_with_tests_or_another_language() {
     assert_eq!(copies("src/a.py", &PY_SUM.replace("total_of", "add")), 1);
     repo.write("src/a.py", &PY_SUM.replace("total", "sum"));
     let pending = twin::store::Pending { file: "src/a.py".into(), name: "sum_of".into() };
-    let advice = repo.twin().advise_pending(&[pending], 5).unwrap();
+    let landed = repo.twin().landed(&[pending]).unwrap();
+    let advice = repo.twin().advise(landed, 5).unwrap();
     assert_eq!(names(&advice[0].similar), ["total_of"]);
 }
 

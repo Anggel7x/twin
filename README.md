@@ -79,7 +79,9 @@ In the repo's `.claude/settings.json`:
 
 After an edit `twin advise` runs in the background, and Claude Code passes on what it says at the next message of the user. After Bash it runs in the foreground, so the agent hears it at once; a command that added no function waits about 0.1 s.
 
-After Bash, both look at the repo of the current folder and of each path in the command, in the files changed since the command started. They leave out code that git brought, and miss what a command in the background writes later and a repo that the command names only through a loop variable.
+After Bash, both look at the repo of the current folder and of each path in the command, in the files changed since the command started. Each function is told once per session, and at most 10 per command.
+
+They leave out code that git brought with a switch, a pull, a merge or a rebase, copies that were there before a rename changed both, and a command that wrote more than 50 source files, such as a codemod. They miss what a command in the background writes later, and a repo that the command names only through a loop variable. `twin check` sees all of it.
 
 Claude Code reads the hooks of the folder a session starts in, and of no other. When you start sessions in a folder above your repos, put the hooks there too.
 
