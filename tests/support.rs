@@ -88,8 +88,11 @@ impl TestRepo {
     }
 
     pub fn git(&self, args: &[&str]) {
-        let output = Command::new("git").args(["-c", "user.name=t", "-c", "user.email=t@example.com"]).args(args).current_dir(self.root()).output().unwrap();
-        assert!(output.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&output.stderr));
+        assert!(self.try_git(args), "git {args:?}");
+    }
+
+    pub fn try_git(&self, args: &[&str]) -> bool {
+        Command::new("git").args(["-c", "user.name=t", "-c", "user.email=t@example.com"]).args(args).current_dir(self.root()).status().unwrap().success()
     }
 }
 

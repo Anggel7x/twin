@@ -3,8 +3,10 @@ use anyhow::{Context, Result, bail};
 use rayon::prelude::*;
 use serde::Deserialize;
 use std::collections::BTreeSet;
+use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 /// Bigger files are not written by hand.
 const MAX_FILE_BYTES: u64 = 1_000_000;
@@ -112,6 +114,41 @@ impl Repo {
         }
     }
 
+    /// The commits whose code was there before `since`, or that git brought after it: HEAD without the commits
+    /// made since then, where HEAD was at that time, and what an unfinished merge is bringing.
+    pub fn known_since(&self, since: SystemTime) -> Result<Vec<String>> {
+        let mut commits = vec![self.head_before(since)?];
+        // A rebase makes every commit of the branch anew. The reflog still has the old ones.
+        let moves = git(&self.root, &["log", "-g", "-n", "200", "--date=unix", "--format=%H %gd", "HEAD"]).unwrap_or_default();
+        let at = |line: &str| line.rsplit_once("@{").and_then(|(_, at)| at.trim_end_matches('}').parse::<i64>().ok());
+        let was = moves.lines().find(|line| at(line).is_some_and(|at| at < seconds(since))).and_then(|line| line.split(' ').next());
+        commits.extend(was.map(String::from));
+        commits.extend(git(&self.root, &["rev-parse", "-q", "--verify", "MERGE_HEAD"]).ok().map(|commit| commit.trim().to_string()));
+        commits.dedup();
+        Ok(commits)
+    }
+
+    /// HEAD without the commits made since then on top of it. A merge stays: what it brings is not new code.
+    fn head_before(&self, since: SystemTime) -> Result<String> {
+        let since = seconds(since);
+        let log = git(&self.root, &["log", "--first-parent", "-n", "50", "--format=%H %ct %P"])?;
+        let mut commit = String::new();
+        for line in log.lines() {
+            let mut fields = line.split(' ');
+            commit = fields.next().unwrap_or_default().to_string();
+            let made = fields.next().and_then(|at| at.parse().ok()).unwrap_or(0);
+            if made < since || fields.count() != 1 {
+                break;
+            }
+        }
+        Ok(commit)
+    }
+
+    /// By the time of its last change of any kind, as `mv` keeps the time of writing.
+    pub fn written_since(&self, file: &str, since: SystemTime) -> bool {
+        std::fs::metadata(self.root.join(file)).is_ok_and(|meta| meta.ctime() >= seconds(since))
+    }
+
     pub fn changed_since(&self, commit: &str) -> Result<Changed> {
         let diff = |filter: &str| self.list(&["diff", "--name-only", "-z", "--no-renames", filter, commit]);
         let mut now = diff("--diff-filter=AM")?;
@@ -126,6 +163,10 @@ impl Repo {
     fn list(&self, args: &[&str]) -> Result<BTreeSet<String>> {
         Ok(git(&self.root, args)?.split('\0').filter(|file| self.includes(file)).map(String::from).collect())
     }
+}
+
+fn seconds(time: SystemTime) -> i64 {
+    time.duration_since(UNIX_EPOCH).map_or(0, |time| time.as_secs() as i64)
 }
 
 /// `git@github.com:a/b.git` and `https://token@github.com/a/b` are the same repo.
@@ -144,7 +185,8 @@ fn normalise_remote(url: &str) -> String {
 }
 
 fn git(folder: &Path, args: &[&str]) -> Result<String> {
-    let output = Command::new("git").arg("-C").arg(folder).args(args).output().context("cannot run git")?;
+    // Without the setting, `git diff` takes the index lock to save file times, and the agent's own git fails meanwhile.
+    let output = Command::new("git").arg("-C").arg(folder).args(["-c", "diff.autoRefreshIndex=false"]).args(args).output().context("cannot run git")?;
     if !output.status.success() {
         bail!("git {}: {}", args[0], String::from_utf8_lossy(&output.stderr).trim());
     }
