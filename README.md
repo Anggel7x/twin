@@ -77,7 +77,7 @@ In the repo's `.claude/settings.json`:
 - After a Bash command, `twin guard` reports the exact copies the command wrote. What a command will write can't be known beforehand, so it can't stop them.
 - `twin advise` tells the agent which functions are closest to the ones it added.
 
-After an edit `twin advise` runs in the background, and Claude Code passes on what it says at the next message of the user. After Bash it runs in the foreground, so the agent hears it at once; a command that added no function waits about 0.1 s.
+After an edit `twin advise` runs in the background. In a session you type in, Claude Code passes on what it says at your next message; in a `claude -p` run, at the agent's next step. After Bash it runs in the foreground, so the agent hears it at once; a command that added no function waits about 0.1 s. In `claude -p` runs you can make it `async` there too: only advice on the very last command is lost.
 
 After Bash, both look at the repo of the current folder and of each path in the command, in the files changed since the command started. Each function is told once per session, and at most 10 per command.
 
